@@ -107,8 +107,19 @@ export function createViewer(canvas) {
   renderer.toneMappingExposure = 1.05
   renderer.setClearColor(0x0f1117)
 
-  // â”€â”€ Scene â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Scene ──────────────────────────────────────────────────
   const scene = new THREE.Scene()
+  const poiGroup = new THREE.Group()
+  const obstacleGroup = new THREE.Group()
+  const pathGroup = new THREE.Group()
+  scene.add(poiGroup)
+  scene.add(obstacleGroup)
+  scene.add(pathGroup)
+
+  let lastModelRadius = 5
+  let onCanvasClickCallback = null
+  let pointerDownPos = { x: 0, y: 0 }
+  let walkAnimId = null
 
   // â”€â”€ Camera â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 100)
@@ -626,13 +637,13 @@ export function createViewer(canvas) {
 
       try {
         const res = canvas.requestPointerLock?.()
-        if (res && typeof res.catch === 'function') res.catch(() => {})
-      } catch (err) {}
+        if (res && typeof res.catch === 'function') res.catch(() => { })
+      } catch (err) { }
     } else {
       if (document.pointerLockElement === canvas) {
         try {
           document.exitPointerLock?.()
-        } catch (err) {}
+        } catch (err) { }
       }
 
       freeRoamKeys.forward = false
@@ -711,8 +722,8 @@ export function createViewer(canvas) {
       if (document.pointerLockElement !== canvas) {
         try {
           const res = canvas.requestPointerLock?.()
-          if (res && typeof res.catch === 'function') res.catch(() => {})
-        } catch (err) {}
+          if (res && typeof res.catch === 'function') res.catch(() => { })
+        } catch (err) { }
       }
       return
     }
@@ -720,6 +731,11 @@ export function createViewer(canvas) {
     orbit._button = e.button
     orbit._lastX = e.clientX
     orbit._lastY = e.clientY
+    pointerDownPos = { x: e.clientX, y: e.clientY }
+    if (walkAnimId) {
+      cancelAnimationFrame(walkAnimId)
+      walkAnimId = null
+    }
     canvas.setPointerCapture(e.pointerId)
   }
 
@@ -744,8 +760,12 @@ export function createViewer(canvas) {
 
   function onPointerUp(e) {
     if (isFreeRoam) return
+    const wasLeftClick = orbit._button === 0 && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) < 5
     orbit._dragging = false
     orbit._button = -1
+    if (wasLeftClick && onCanvasClickCallback) {
+      onCanvasClickCallback(e.clientX, e.clientY)
+    }
   }
 
   function onWheel(e) {
@@ -881,9 +901,35 @@ export function createViewer(canvas) {
     applySpherical()
   }
 
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────────────────
   // PUBLIC API
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────────────────
+  function disposeMaterial(mat) {
+    if (!mat) return
+    for (const val of Object.values(mat)) {
+      if (val && val.isTexture) {
+        val.dispose()
+      }
+    }
+    mat.dispose()
+  }
+
+  function disposeLoadedModel() {
+    if (!loadedModel) return
+    scene.remove(loadedModel)
+    loadedModel.traverse(obj => {
+      if (obj.isMesh || obj.isPoints) {
+        obj.geometry?.dispose()
+        if (Array.isArray(obj.material)) {
+          obj.material.forEach(disposeMaterial)
+        } else {
+          disposeMaterial(obj.material)
+        }
+      }
+    })
+    loadedModel = null
+  }
+
   return {
     // â”€â”€ Camera presets â”€â”€
     resetCamera() {
@@ -939,20 +985,9 @@ export function createViewer(canvas) {
      * @param {string}      filename  - original filename, for the label
      */
     loadModel(modelRoot, filename) {
-      // Remove any previously loaded scan
+      // Remove any previously loaded scan and dispose geometry, materials, and textures
       if (loadedModel) {
-        scene.remove(loadedModel)
-        loadedModel.traverse(obj => {
-          if (obj.isMesh) {
-            obj.geometry?.dispose()
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach(m => m.dispose())
-            } else {
-              obj.material?.dispose()
-            }
-          }
-        })
-        loadedModel = null
+        disposeLoadedModel()
       }
 
       // Hide demo furniture and demo label when a model is loaded,
@@ -966,8 +1001,19 @@ export function createViewer(canvas) {
       scene.add(modelRoot)
       loadedModel = modelRoot
 
-      // Compute bounds and auto-frame
-      const { box } = computeBounds(modelRoot)
+      // Compute bounds and configure point-cloud material sizing if applicable
+      const { box, radius } = computeBounds(modelRoot)
+      lastModelRadius = radius
+      modelRoot.traverse(obj => {
+        if (obj.isPoints && obj.material) {
+          obj.material.size = Math.max(radius * 0.0045, 0.025)
+          obj.material.sizeAttenuation = true
+          if (obj.geometry?.attributes?.color) {
+            obj.material.vertexColors = true
+          }
+          obj.material.needsUpdate = true
+        }
+      })
       frameBox(box)
     },
 
@@ -977,18 +1023,7 @@ export function createViewer(canvas) {
     unloadModel() {
       if (!loadedModel) return
 
-      scene.remove(loadedModel)
-      loadedModel.traverse(obj => {
-        if (obj.isMesh) {
-          obj.geometry?.dispose()
-          if (Array.isArray(obj.material)) {
-            obj.material.forEach(m => m.dispose())
-          } else {
-            obj.material?.dispose()
-          }
-        }
-      })
-      loadedModel = null
+      disposeLoadedModel()
 
       // Restore demo furniture and label
       furnitureGroup.visible = true
@@ -1081,17 +1116,189 @@ export function createViewer(canvas) {
     getGeometryCounts() {
       let verts = 0, tris = 0
       scene.traverse(obj => {
-        if (!obj.isMesh) return
+        if (!obj.isMesh && !obj.isPoints) return
         const geo = obj.geometry
         verts += geo.attributes.position?.count || 0
-        tris += geo.index
-          ? geo.index.count / 3
-          : (geo.attributes.position?.count || 0) / 3
+        if (obj.isMesh) {
+          tris += geo.index
+            ? geo.index.count / 3
+            : (geo.attributes.position?.count || 0) / 3
+        }
       })
       return { verts: Math.round(verts), tris: Math.round(tris) }
     },
 
-    // â”€â”€ Cleanup â”€â”€
+    // ── POIs, Obstacles & A* Path Visualization ──
+    getLoadedModel() { return loadedModel },
+
+    onCanvasClick(callback) {
+      onCanvasClickCallback = callback
+    },
+
+    pickSurfacePoint(clientX, clientY) {
+      const target = loadedModel ?? roomGroup
+      const rect = canvas.getBoundingClientRect()
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      )
+      const raycaster = new THREE.Raycaster()
+      raycaster.params.Points.threshold = Math.max(lastModelRadius * 0.015, 0.08)
+      raycaster.setFromCamera(ndc, camera)
+      const hits = raycaster.intersectObject(target, true)
+      return hits.length > 0 ? hits[0].point.clone() : null
+    },
+
+    setPOIMarkers(pois) {
+      while (poiGroup.children.length > 0) {
+        const child = poiGroup.children[0]
+        poiGroup.remove(child)
+        child.geometry?.dispose()
+        disposeMaterial(child.material)
+      }
+      const pinRadius = Math.max(lastModelRadius * 0.012, 0.06)
+      for (const poi of pois) {
+        const pin = new THREE.Mesh(
+          new THREE.SphereGeometry(pinRadius, 14, 14),
+          new THREE.MeshBasicMaterial({ color: 0xf5a623 })
+        )
+        pin.position.set(poi.position.x, poi.position.y, poi.position.z)
+        poiGroup.add(pin)
+
+        const c = document.createElement('canvas')
+        c.width = 320
+        c.height = 72
+        const ctx = c.getContext('2d')
+        ctx.fillStyle = 'rgba(15, 17, 23, 0.85)'
+        ctx.fillRect(4, 4, 312, 64)
+        ctx.strokeStyle = '#f5a623'
+        ctx.lineWidth = 3
+        ctx.strokeRect(4, 4, 312, 64)
+        ctx.fillStyle = '#ffffff'
+        ctx.font = 'bold 22px Segoe UI, sans-serif'
+        ctx.fillText(poi.name.slice(0, 20), 16, 33)
+        ctx.fillStyle = '#9bb8ff'
+        ctx.font = '16px Segoe UI, sans-serif'
+        ctx.fillText(poi.category, 16, 56)
+
+        const tex = new THREE.CanvasTexture(c)
+        tex.colorSpace = THREE.SRGBColorSpace
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }))
+        sprite.position.set(poi.position.x, poi.position.y + pinRadius * 3.5, poi.position.z)
+        const scale = Math.max(lastModelRadius * 0.14, 0.55)
+        sprite.scale.set(scale, scale * 0.225, 1)
+        poiGroup.add(sprite)
+      }
+    },
+
+    setManualObstacles(obstacles) {
+      while (obstacleGroup.children.length > 0) {
+        const child = obstacleGroup.children[0]
+        obstacleGroup.remove(child)
+        child.geometry?.dispose()
+        disposeMaterial(child.material)
+      }
+      const h = Math.max(lastModelRadius * 0.18, 0.9)
+      for (const obs of obstacles) {
+        const cyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(obs.radius, obs.radius, h, 18),
+          new THREE.MeshBasicMaterial({
+            color: 0xf87171,
+            transparent: true,
+            opacity: 0.45,
+            depthWrite: false,
+          })
+        )
+        cyl.position.set(obs.x, obs.y + h * 0.5, obs.z)
+        obstacleGroup.add(cyl)
+      }
+    },
+
+    setPathPoints(points) {
+      while (pathGroup.children.length > 0) {
+        const child = pathGroup.children[0]
+        pathGroup.remove(child)
+        child.geometry?.dispose()
+        disposeMaterial(child.material)
+      }
+      if (!points || points.length < 2) return
+      const vecs = points.map(p => new THREE.Vector3(p.x, p.y, p.z))
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(vecs)
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x4ade80 })
+      pathGroup.add(new THREE.Line(lineGeo, lineMat))
+
+      const dotR = Math.max(lastModelRadius * 0.008, 0.04)
+      const dotGeo = new THREE.SphereGeometry(dotR, 10, 10)
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee })
+      for (let i = 0; i < vecs.length; i += Math.max(1, Math.floor(vecs.length / 12))) {
+        const m = new THREE.Mesh(dotGeo, dotMat)
+        m.position.copy(vecs[i])
+        pathGroup.add(m)
+      }
+    },
+
+    focusPoint(pos) {
+      if (isFreeRoam) setFreeRoam(false)
+      if (walkAnimId) {
+        cancelAnimationFrame(walkAnimId)
+        walkAnimId = null
+      }
+      const tgt = new THREE.Vector3(pos.x, pos.y, pos.z)
+      const dir = camera.position.clone().sub(orbit.target)
+      if (dir.lengthSq() < 1e-4) dir.set(1, 0.6, 1)
+      dir.normalize()
+      const dist = Math.max(lastModelRadius * 0.32, 1.6)
+      orbit.target.copy(tgt)
+      orbit._panOffset.set(0, 0, 0)
+      camera.position.copy(tgt).addScaledVector(dir, dist)
+      syncSpherical()
+      applySpherical()
+    },
+
+    walkPath(points, onDone) {
+      if (!points || points.length < 2) return
+      if (isFreeRoam) setFreeRoam(false)
+      if (walkAnimId) cancelAnimationFrame(walkAnimId)
+
+      const vecs = points.map(p => new THREE.Vector3(p.x, p.y, p.z))
+      const eyeOffset = Math.max(lastModelRadius * 0.08, 0.35)
+      let seg = 0
+      let t = 0
+      let lastTs = performance.now()
+
+      const step = (ts) => {
+        const dt = Math.min((ts - lastTs) / 1000, 0.05)
+        lastTs = ts
+        const a = vecs[seg]
+        const b = vecs[seg + 1]
+        const segLen = Math.max(a.distanceTo(b), 0.01)
+        const speed = Math.max(lastModelRadius * 0.25, 1.2)
+        t += (speed * dt) / segLen
+        while (t >= 1 && seg < vecs.length - 2) {
+          t -= 1
+          seg++
+        }
+        if (seg >= vecs.length - 1 || (seg === vecs.length - 2 && t >= 1)) {
+          const end = vecs[vecs.length - 1]
+          orbit.target.copy(end)
+          syncSpherical()
+          applySpherical()
+          walkAnimId = null
+          onDone?.()
+          return
+        }
+        const cur = new THREE.Vector3().lerpVectors(vecs[seg], vecs[seg + 1], t)
+        const look = vecs[Math.min(seg + 1, vecs.length - 1)]
+        camera.position.set(cur.x, cur.y + eyeOffset, cur.z)
+        orbit.target.set(look.x, look.y + eyeOffset * 0.5, look.z)
+        syncSpherical()
+        applySpherical()
+        walkAnimId = requestAnimationFrame(step)
+      }
+      walkAnimId = requestAnimationFrame(step)
+    },
+
+    // ── Cleanup ──
     // ── Free Roam ──
     setFreeRoam(on) {
       setFreeRoam(!!on)
