@@ -159,6 +159,127 @@ code {
   padding: 6px 8px;
 }
 
+.model-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  gap: 2px;
+}
+
+.btn-switcher {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-dim);
+}
+.btn-switcher:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+}
+.btn-switcher.active {
+  background: var(--color-accent);
+  color: #fff;
+}
+
+/* ── POI Tagging & Pathfinding Controls ── */
+#sidebar {
+  overflow-y: auto;
+}
+.poi-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.input-field {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  font-family: inherit;
+}
+.input-field:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.btn-row {
+  display: flex;
+  gap: 6px;
+}
+.btn-sm {
+  flex: 1;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+.btn-active-mode {
+  background: var(--color-warn-dim);
+  border-color: var(--color-warn);
+  color: var(--color-warn);
+}
+.poi-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+.poi-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-soft);
+  font-size: 11px;
+}
+.poi-item-info {
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+.poi-item-name {
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.poi-item-cat {
+  font-size: 10px;
+  color: var(--color-text-dim);
+}
+.poi-item-actions {
+  display: flex;
+  gap: 3px;
+}
+.poi-mini-btn {
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+  padding: 2px 5px;
+  font-size: 10px;
+}
+.poi-mini-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.nav-status {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--color-text-dim);
+  line-height: 1.35;
+}
+
 .btn-block {
   width: 100%;
   margin-bottom: 6px;
