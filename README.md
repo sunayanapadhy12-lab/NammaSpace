@@ -4,7 +4,7 @@ NammaSpace is a web-based platform for reconstructing an indoor space from video
 
 ## Round 1 Proof of Concept
 
-**Live viewer:** https://nammaspace-eta.vercel.app
+**Live viewer:** https://namma-space-flax.vercel.app/
 
 The deployed viewer loads the reconstructed indoor room model (`namma_room.glb`) with its associated texture.
 
