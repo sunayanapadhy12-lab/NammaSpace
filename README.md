@@ -12,7 +12,7 @@ The deployed viewer loads the reconstructed indoor room model (`namma_room.glb`)
 
 Watch our project demonstration here:
 
-[**▶ Watch the Demo Video on Google Drive**](https://drive.google.com/file/d/1whcCIxsh5zC-tnf4SzdgvEw4ZBrzJiFB/view?usp=sharing)
+[**▶ Watch the Demo Video on Google Drive**](https://drive.google.com/file/d/1Z5w3bXfDfF-Yxu82BtpDGwlyB7B-WKSz/view?usp=drive_link)
 
 1. Reconstruction Pipeline
 
